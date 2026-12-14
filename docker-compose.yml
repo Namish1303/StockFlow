@@ -19,5 +19,27 @@ services:
       retries: 12
       start_period: 20s
 
+  postgres:
+    image: postgres:18.7-alpine3.24
+    container_name: stockflow-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-stockflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stockflow}
+      POSTGRES_DB: ${POSTGRES_DB:-stockflow}
+    ports:
+      # The FastAPI process running on Windows will connect to localhost:5432.
+      - "5432:5432"
+    volumes:
+      # PostgreSQL 18 stores its version-specific data below this directory.
+      - postgres-data:/var/lib/postgresql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
 volumes:
   kafka-data:
+  postgres-data:

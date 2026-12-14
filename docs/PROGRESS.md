@@ -164,4 +164,91 @@ Phase 2 is complete. Python can publish and consume JSON Kafka events locally.
 
 ### Next step
 
-After the acceptance checklist is verified and reviewed, request approval before Phase 2: a Python producer and consumer.
+After the acceptance checklist is verified and reviewed, request approval before Phase 3: the PostgreSQL database and Order API.
+
+## Phase 3 — Database and Order API
+
+### Goal
+
+Accept real order requests over HTTP, persist them in PostgreSQL, and publish an `OrderCreated` event after the database transaction succeeds.
+
+### Planned changes
+
+- Add PostgreSQL 18.7 to Docker Compose.
+- Add SQLAlchemy and psycopg database access.
+- Add a simple `orders` table with `PENDING` status.
+- Add FastAPI `POST /orders`, `GET /orders/{order_id}`, and `/health` endpoints.
+- Validate request and response data with Pydantic.
+- Publish `OrderCreated` to Kafka after the order commit.
+- Document the database/Kafka consistency limitation; do not add the outbox pattern yet.
+
+### Files changed
+
+- `docker-compose.yml`
+- `.env.example`
+- `requirements.txt`
+- `app/__init__.py`
+- `app/order_service/__init__.py`
+- `app/order_service/database.py`
+- `app/order_service/models.py`
+- `app/order_service/schemas.py`
+- `app/order_service/main.py`
+- `README.md`
+- `docs/PROGRESS.md`
+
+### Dependency decisions
+
+- `fastapi==0.168.0`
+- `uvicorn==0.56.0`
+- `SQLAlchemy==2.1.10`
+- `psycopg[binary]==3.3.10`
+
+All are installed in `.venv`. The `binary` extra provides a local psycopg build suitable for Windows development.
+
+### Verification commands
+
+```powershell
+docker compose up -d
+docker compose ps
+& .\.venv\Scripts\python.exe -m compileall -q app
+& .\.venv\Scripts\python.exe -m uvicorn app.order_service.main:app --port 8000
+```
+
+Then create and retrieve an order using the PowerShell commands in `README.md`. Confirm the corresponding event with the Phase 2 consumer or Kafka CLI.
+
+### Acceptance checklist
+
+- [x] PostgreSQL container starts and remains healthy.
+- [x] API starts locally.
+- [x] `POST /orders` creates a `PENDING` order in PostgreSQL.
+- [x] The response includes an order ID.
+- [x] `GET /orders/{order_id}` retrieves the saved order.
+- [x] The corresponding `OrderCreated` event is visible in Kafka.
+- [x] Invalid quantities are rejected by Pydantic validation.
+
+### Verification results
+
+- `docker compose ps` reported healthy Kafka and PostgreSQL containers.
+- Python syntax compilation passed for `app`.
+- `POST /orders` returned order `ORD-AC869305FD8C` with `PENDING` status.
+- `GET /orders/ORD-AC869305FD8C` returned the saved order.
+- Quantity `0` was rejected with HTTP `422`.
+- Kafka partition 0 offset 5 contained the matching `OrderCreated` JSON event.
+
+### Result
+
+Phase 3 is complete. The Order API persists orders in PostgreSQL and publishes their creation events to Kafka.
+
+### Simple explanation
+
+The Order API is the system's front door. A client sends a product and quantity. FastAPI validates the JSON, SQLAlchemy saves a `PENDING` order in PostgreSQL, and the API then publishes an `OrderCreated` JSON message to Kafka. The order service does not call inventory directly; future services will react to the Kafka event independently. A client can use the order ID to read the saved row through `GET /orders/{order_id}`.
+
+FastAPI handles HTTP, Pydantic checks request data, SQLAlchemy maps Python objects to SQL, psycopg connects to PostgreSQL, and `confluent-kafka` publishes the event. The database and Kafka operations are still separate, so the outbox pattern is intentionally deferred.
+
+### Phase 3 handoff
+
+Phase 3 has been implemented and verified. The next phase requires explicit approval: Phase 4 will add inventory data and safe, atomic stock reservation.
+
+### Known limitation
+
+The database commit and Kafka publish are separate operations. A database commit can succeed even if Kafka publishing fails. The outbox pattern is intentionally deferred to Phase 7.

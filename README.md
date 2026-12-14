@@ -15,7 +15,7 @@ The project uses free, local tools only. No cloud account, API key, paid service
 
 ## Current status
 
-Phase 2 is complete. See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
+Phase 3 is in progress. See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
 
 ## Planned technology
 
@@ -99,6 +99,84 @@ Stop Kafka when finished:
 ```powershell
 docker compose down
 ```
+
+## Phase 3 — PostgreSQL and the Order API
+
+Copy the example configuration if you want to override the documented local defaults:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Start Kafka and PostgreSQL:
+
+```powershell
+docker compose up -d
+docker compose ps
+```
+
+Start the FastAPI application from PowerShell:
+
+```powershell
+& .\.venv\Scripts\python.exe -m uvicorn app.order_service.main:app --reload --port 8000
+```
+
+Open the interactive API documentation at <http://localhost:8000/docs>.
+
+Create an order:
+
+```powershell
+$body = @{ product_id = "SHOE-001"; quantity = 2 } | ConvertTo-Json
+$response = Invoke-RestMethod -Method Post -Uri http://localhost:8000/orders -ContentType "application/json" -Body $body
+$response
+```
+
+Retrieve it using the returned `order_id`:
+
+```powershell
+Invoke-RestMethod -Method Get -Uri "http://localhost:8000/orders/$($response.order_id)"
+```
+
+The API saves the order with `PENDING` status, commits the database transaction, and then publishes an `OrderCreated` event to Kafka. If Kafka publishing fails after the commit, the API returns `503`; the order can remain `PENDING`. This intentional limitation will be addressed with an outbox pattern in a later reliability phase.
+
+### Phase 3 explained simply
+
+Before this phase, we could send messages to Kafka manually. We could not yet accept a real order through an HTTP endpoint or save it permanently.
+
+This phase adds the first small application workflow:
+
+1. You send `product_id` and `quantity` to `POST /orders`.
+2. FastAPI checks that the request is valid. For example, quantity `0` is rejected.
+3. SQLAlchemy translates Python objects into SQL and saves the order in PostgreSQL.
+4. The new order starts with status `PENDING`. It means the order exists, but inventory and payment have not been processed yet.
+5. After the database commit succeeds, the API creates an `OrderCreated` JSON event and sends it to Kafka.
+6. Later services will listen to that event. This API does not call inventory or payment directly.
+7. `GET /orders/{order_id}` reads the saved row back from PostgreSQL.
+
+The files have deliberately small responsibilities:
+
+- `database.py` creates the database connection and gives each request a session.
+- `models.py` describes the PostgreSQL `orders` table as a Python class.
+- `schemas.py` describes the JSON accepted and returned by the API.
+- `main.py` defines the HTTP endpoints, saves orders, and publishes the Kafka event.
+- `docker-compose.yml` runs Kafka and PostgreSQL locally.
+- `.env.example` documents local settings without storing secrets.
+
+The libraries each have one main job: FastAPI handles HTTP, Pydantic validates JSON, SQLAlchemy handles database work, psycopg connects Python to PostgreSQL, and `confluent-kafka` sends the event to Kafka.
+
+Expected successful response:
+
+```json
+{
+  "order_id": "ORD-...",
+  "product_id": "SHOE-001",
+  "quantity": 2,
+  "status": "PENDING",
+  "created_at": "2026-12-14T...Z"
+}
+```
+
+The phase is accepted when PostgreSQL and Kafka are healthy, the API creates and retrieves an order, invalid input is rejected, and the matching `OrderCreated` event can be read from Kafka. A known limitation is that the database commit and Kafka publish are separate operations; a later reliability phase will introduce an outbox pattern.
 
 Kafka concepts introduced in this phase:
 
