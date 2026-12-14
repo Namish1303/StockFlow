@@ -20,3 +20,25 @@ class Order(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class InventoryItem(Base):
+    """A product and the number of units currently available to reserve."""
+
+    __tablename__ = "inventory"
+
+    product_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    available_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class ProcessedInventoryEvent(Base):
+    """Event IDs already handled by the inventory consumer."""
+
+    __tablename__ = "inventory_processed_events"
+
+    event_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    event_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    processed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

@@ -15,7 +15,7 @@ The project uses free, local tools only. No cloud account, API key, paid service
 
 ## Current status
 
-Phase 3 is in progress. See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
+Phase 4 is complete. See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
 
 ## Planned technology
 
@@ -177,6 +177,45 @@ Expected successful response:
 ```
 
 The phase is accepted when PostgreSQL and Kafka are healthy, the API creates and retrieves an order, invalid input is rejected, and the matching `OrderCreated` event can be read from Kafka. A known limitation is that the database commit and Kafka publish are separate operations; a later reliability phase will introduce an outbox pattern.
+
+## Phase 4 — Inventory reservation
+
+Seed the sample products:
+
+```powershell
+& .\.venv\Scripts\python.exe -m app.inventory_service.seed
+```
+
+Start the inventory consumer in a separate terminal:
+
+```powershell
+& .\.venv\Scripts\python.exe -m app.inventory_service.consumer
+```
+
+Then publish an order using the Phase 2 producer or create one through the Phase 3 API. The inventory consumer reads `OrderCreated` from Kafka and publishes the result to the `stock-events` topic.
+
+For a bounded test, use:
+
+```powershell
+& .\.venv\Scripts\python.exe -m app.inventory_service.consumer --offset-reset latest --max-messages 1
+```
+
+### Phase 4 explained simply
+
+Inventory is the system's stockkeeper. PostgreSQL stores the real quantity; Kafka only carries messages about what happened.
+
+When an order event arrives, the consumer asks PostgreSQL to subtract the requested quantity only if enough units are still available. This happens in one conditional database update. If the update changes one row, the reservation succeeded and the service publishes `StockReserved`. If it changes no rows, there was not enough stock and it publishes `StockRejected`.
+
+The `inventory_processed_events` table stores each incoming event ID. If Kafka delivers the same event again, the consumer sees that ID and skips the stock update. This is called **idempotency**: processing the same event twice has the same business effect as processing it once.
+
+Files added:
+
+- `app/inventory_service/seed.py` creates sample products.
+- `app/inventory_service/consumer.py` reserves stock and publishes the result.
+- `InventoryItem` in `app/order_service/models.py` stores product quantities.
+- `ProcessedInventoryEvent` in `app/order_service/models.py` prevents duplicate reservations.
+
+Phase 4 is accepted when available stock is reserved, insufficient stock is rejected, concurrent updates are protected by the conditional SQL update, and replaying an event ID does not reserve stock twice. A later phase will add tests and more failure recovery; publishing the stock result is still a separate operation from the inventory transaction.
 
 Kafka concepts introduced in this phase:
 

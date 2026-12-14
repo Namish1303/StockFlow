@@ -252,3 +252,68 @@ Phase 3 has been implemented and verified. The next phase requires explicit appr
 ### Known limitation
 
 The database commit and Kafka publish are separate operations. A database commit can succeed even if Kafka publishing fails. The outbox pattern is intentionally deferred to Phase 7.
+
+## Phase 4 — Inventory service and stock reservation
+
+### Goal
+
+Prevent overselling by making PostgreSQL the source of truth for quantities and reserving stock with an atomic conditional update.
+
+### What was built
+
+- `InventoryItem` table with product ID, name, and available quantity.
+- `ProcessedInventoryEvent` table keyed by incoming Kafka event ID.
+- Seed command with `SHOE-001`, `BOOK-001`, and `BAG-001`.
+- Inventory consumer for `OrderCreated` events.
+- `StockReserved` and `StockRejected` events on `stock-events`.
+- `--max-messages` and `--offset-reset` options for bounded local verification.
+
+### Simple explanation
+
+The consumer receives an order and asks PostgreSQL to subtract the requested quantity only when the current quantity is large enough. PostgreSQL performs that conditional update atomically, so two consumers cannot both claim the same final units. The consumer records the original event ID in a separate table. A replayed event ID is ignored, which prevents duplicate stock deductions.
+
+### Files changed
+
+- `app/inventory_service/__init__.py`
+- `app/inventory_service/seed.py`
+- `app/inventory_service/consumer.py`
+- `app/order_service/models.py`
+- `README.md`
+- `docs/PROGRESS.md`
+
+### Verification commands
+
+```powershell
+& .\.venv\Scripts\python.exe -m compileall -q app
+& .\.venv\Scripts\python.exe -m app.inventory_service.seed
+& .\.venv\Scripts\python.exe -m app.inventory_service.consumer --offset-reset latest --max-messages 1
+```
+
+### Verification results
+
+- `BAG-001` quantity changed from 2 to 0 and produced `StockReserved`.
+- A second `BAG-001` order produced `StockRejected` with `INSUFFICIENT_STOCK`.
+- The same event ID delivered twice produced one reservation and one duplicate skip.
+- Two simultaneous reservations against one `CONCURRENT-001` unit produced one `StockReserved` and one `StockRejected`; remaining quantity was 0.
+- Final quantities were `BAG-001 = 0` and `SHOE-001 = 9`.
+- `git diff --check` passes.
+
+### Acceptance checklist
+
+- [x] An available order reserves stock.
+- [x] An unavailable order is rejected.
+- [x] The database update is conditional on sufficient quantity.
+- [x] Duplicate event IDs do not reserve stock twice.
+- [x] Result events are visible on Kafka topic `stock-events`.
+
+### Known limitation
+
+The inventory database transaction and publishing of `StockReserved` or `StockRejected` are separate operations. The event may need a retry/outbox strategy if publishing fails after the stock transaction commits. Reliability improvements are deferred to Phase 7.
+
+### Result
+
+Phase 4 is complete. Inventory reservation, rejection, and duplicate protection were verified locally.
+
+### Next step
+
+After review and approval, proceed to Phase 5: payment simulation and the full order lifecycle.
