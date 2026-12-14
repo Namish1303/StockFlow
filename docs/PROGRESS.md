@@ -99,6 +99,69 @@ Then run the producer and consumer commands in `README.md`.
 
 Phase 1 is complete. The local Kafka broker is running and the basic message flow is verified.
 
+## Phase 2 — Python producer and consumer
+
+### Goal
+
+Send and receive the same `OrderCreated` JSON event from Python, so the project can move from Kafka CLI experiments to application code.
+
+### Planned changes
+
+- Pin and install the `confluent-kafka` Python client.
+- Add a producer that creates and sends one JSON order event.
+- Add a consumer that reads and prints JSON order events.
+- Allow bounded verification with `--max-messages` while keeping continuous consumption as the default.
+- Use a consumer group and show partition/offset information.
+- Handle connection errors, invalid JSON, and `Ctrl+C` shutdown.
+
+### Files changed
+
+- `requirements.txt`
+- `app/kafka_producer.py`
+- `app/kafka_consumer.py`
+- `README.md`
+- `docs/PROGRESS.md`
+
+### Dependency decision
+
+`confluent-kafka==2.16.2` was selected and installed in `.venv`. PyPI lists it as the current stable release and it supports Python 3.12.
+
+### Verification commands
+
+```powershell
+& .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+& .\.venv\Scripts\python.exe -m compileall app
+& .\.venv\Scripts\python.exe app\kafka_consumer.py
+& .\.venv\Scripts\python.exe app\kafka_producer.py --order-id ORD-1002 --product-id SHOE-001 --quantity 2
+```
+
+Run the consumer and producer in separate terminals. Expected output includes the JSON event and Kafka partition/offset details.
+
+### Acceptance checklist
+
+- [ ] The consumer starts and waits for events.
+- [x] The consumer starts and waits for events.
+- [x] The producer publishes a JSON event visible in the consumer.
+- [x] The consumer displays the event's partition and offset.
+- [x] A bounded `--max-messages 1` run exits without hanging.
+- [x] Restarting the same consumer group resumed at offset 4 and consumed the next event.
+
+### Verification results
+
+- `compileall` passed for the `app` directory.
+- `confluent-kafka` version `2.16.2` is installed in `.venv`.
+- The producer delivered `ORD-RETRY-001` to partition 0, offset 4.
+- The consumer read the event as JSON and printed its partition and offset.
+- The second run with the same group resumed at offset 4, demonstrating committed offset behavior.
+
+### Known limitation
+
+The topic contains the three plain-text messages created during Phase 1. The Python consumer reports those earlier records as invalid JSON and continues. A fresh topic or a later cleanup step can remove those learning messages; no data was deleted during this phase.
+
+### Result
+
+Phase 2 is complete. Python can publish and consume JSON Kafka events locally.
+
 ### Next step
 
 After the acceptance checklist is verified and reviewed, request approval before Phase 2: a Python producer and consumer.

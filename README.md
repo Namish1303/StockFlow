@@ -15,7 +15,7 @@ The project uses free, local tools only. No cloud account, API key, paid service
 
 ## Current status
 
-Phase 1 is in progress. See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
+Phase 2 is complete. See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
 
 ## Planned technology
 
@@ -27,6 +27,44 @@ Phase 1 is in progress. See [docs/PROGRESS.md](docs/PROGRESS.md) for the verifie
 - pytest
 
 Application code and infrastructure will be added incrementally after each phase is reviewed.
+
+## Phase 2 — Python producer and consumer
+
+Install the pinned Kafka client into the project virtual environment:
+
+```powershell
+& .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+With Kafka running, start the consumer in one PowerShell terminal:
+
+```powershell
+& .\.venv\Scripts\python.exe app\kafka_consumer.py
+```
+
+For a bounded test that exits after one valid JSON event:
+
+```powershell
+& .\.venv\Scripts\python.exe app\kafka_consumer.py --max-messages 1
+```
+
+In a second terminal, send an order event:
+
+```powershell
+& .\.venv\Scripts\python.exe app\kafka_producer.py --order-id ORD-1002 --product-id SHOE-001 --quantity 2
+```
+
+The consumer prints the JSON event, partition, and offset. Stop it with `Ctrl+C`.
+
+The scripts use `localhost:9092` and the `orders` topic by default. These values can be changed without editing code:
+
+```powershell
+$env:KAFKA_BOOTSTRAP_SERVERS = "localhost:9092"
+$env:KAFKA_ORDERS_TOPIC = "orders"
+$env:KAFKA_CONSUMER_GROUP = "phase2-order-consumer"
+```
+
+The producer serializes a Python dictionary as JSON before sending it. The consumer decodes the bytes from Kafka and parses the JSON back into a Python value. A consumer group gives the consumer a named position in the topic, so restarting it demonstrates offset behavior.
 
 ## Phase 1 — Run Kafka locally
 
