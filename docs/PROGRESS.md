@@ -317,3 +317,41 @@ Phase 4 is complete. Inventory reservation, rejection, and duplicate protection 
 ### Next step
 
 After review and approval, proceed to Phase 5: payment simulation and the full order lifecycle.
+
+## Phase 5 — Payment simulation and order lifecycle
+
+### Goal
+
+Complete or cancel orders based on a deterministic local payment result and release stock when payment fails.
+
+### What was built
+
+- `payment_should_succeed` on orders for deterministic tests.
+- Payment consumer for `StockReserved` events.
+- `PaymentSucceeded` and `PaymentFailed` events on `payment-events`.
+- `CONFIRMED`, `CANCELLED`, and `PAYMENT_PENDING` order transitions.
+- Inventory compensation for `PaymentFailed`, producing `StockReleased`.
+- Payment idempotency records using PostgreSQL `ON CONFLICT DO NOTHING` with `RETURNING`.
+
+### Verification results
+
+- Successful API order `ORD-460B6AB737AD` reached `CONFIRMED` and emitted `PaymentSucceeded`.
+- Bounded in-process failure flow produced `StockReserved`, `PaymentFailed`, and `StockReleased`.
+- The failed order ended `CANCELLED`; stock was restored to quantity 8.
+- Python compilation passed after the idempotency race fix.
+
+### Simple explanation
+
+Payment is simulated by reading the order's Boolean test field. A true value confirms the order. A false value cancels it and sends a failure event. Inventory listens for that failure event and adds the reserved quantity back exactly once.
+
+### Known limitation
+
+Database updates and Kafka publishing are still separate operations. Retry and outbox reliability work remains deferred to Phase 7.
+
+### Result
+
+Phase 5 is complete. The local workflow can confirm successful orders and compensate failed payments.
+
+### Next step
+
+After review and approval, proceed to Phase 6: analytics and the local dashboard.

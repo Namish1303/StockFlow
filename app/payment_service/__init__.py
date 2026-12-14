@@ -1,0 +1,1 @@
+"""Payment simulation service."""

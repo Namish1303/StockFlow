@@ -8,9 +8,14 @@ from uuid import uuid4
 
 from confluent_kafka import Consumer, KafkaError, Producer
 from sqlalchemy import update
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
 
-from app.order_service.database import Base, SessionLocal, engine
-from app.order_service.models import InventoryItem, ProcessedInventoryEvent
+from app.order_service.database import SessionLocal, initialize_database
+from app.order_service.models import (
+    InventoryItem,
+    Order,
+    ProcessedInventoryEvent,
+)
 
 
 def publish_stock_event(event: dict[str, object]) -> None:
@@ -40,6 +45,7 @@ def reserve_stock(event: dict[str, object]) -> dict[str, object] | None:
     details = payload if isinstance(payload, dict) else event
     product_id = details.get("product_id")
     quantity = details.get("quantity")
+    payment_should_succeed = details.get("payment_should_succeed", True)
 
     if not all(isinstance(value, str) for value in (event_id, order_id, product_id)):
         print("Skipping event without event_id, order_id, or product_id")
@@ -48,9 +54,15 @@ def reserve_stock(event: dict[str, object]) -> dict[str, object] | None:
         print(f"Skipping event {event_id}: quantity must be a positive integer")
         return None
 
-    Base.metadata.create_all(bind=engine)
+    initialize_database()
     with SessionLocal.begin() as session:
-        if session.get(ProcessedInventoryEvent, event_id) is not None:
+        claim = session.execute(
+            postgres_insert(ProcessedInventoryEvent)
+            .values(event_id=event_id, event_type="OrderCreated")
+            .on_conflict_do_nothing(index_elements=[ProcessedInventoryEvent.event_id])
+            .returning(ProcessedInventoryEvent.event_id)
+        )
+        if claim.scalar_one_or_none() is None:
             print(f"Duplicate event {event_id}; no stock change made")
             return None
 
@@ -66,6 +78,9 @@ def reserve_stock(event: dict[str, object]) -> dict[str, object] | None:
         )
         reserved = result.rowcount == 1
         event_type = "StockReserved" if reserved else "StockRejected"
+        order = session.get(Order, order_id)
+        if order is not None:
+            order.status = "STOCK_RESERVED" if reserved else "REJECTED"
         result_event: dict[str, object] = {
             "event_id": str(uuid4()),
             "event_type": event_type,
@@ -74,14 +89,52 @@ def reserve_stock(event: dict[str, object]) -> dict[str, object] | None:
             "payload": {
                 "product_id": product_id,
                 "quantity": quantity,
+                "payment_should_succeed": payment_should_succeed,
                 "reason": None if reserved else "INSUFFICIENT_STOCK",
             },
         }
-        session.add(
-            ProcessedInventoryEvent(event_id=event_id, event_type="OrderCreated")
-        )
-
     return result_event
+
+
+def release_stock(event: dict[str, object]) -> dict[str, object] | None:
+    """Return reserved units after a PaymentFailed event, exactly once."""
+    event_id = event.get("event_id")
+    order_id = event.get("order_id")
+    payload = event.get("payload")
+    details = payload if isinstance(payload, dict) else {}
+    product_id = details.get("product_id")
+    quantity = details.get("quantity")
+    if not all(isinstance(value, str) for value in (event_id, order_id, product_id)):
+        return None
+    if not isinstance(quantity, int) or quantity <= 0:
+        return None
+
+    initialize_database()
+    with SessionLocal.begin() as session:
+        claim = session.execute(
+            postgres_insert(ProcessedInventoryEvent)
+            .values(event_id=event_id, event_type="PaymentFailed")
+            .on_conflict_do_nothing(index_elements=[ProcessedInventoryEvent.event_id])
+            .returning(ProcessedInventoryEvent.event_id)
+        )
+        if claim.scalar_one_or_none() is None:
+            print(f"Duplicate payment failure {event_id}; no release made")
+            return None
+        result = session.execute(
+            update(InventoryItem)
+            .where(InventoryItem.product_id == product_id)
+            .values(available_quantity=InventoryItem.available_quantity + quantity)
+        )
+        if result.rowcount != 1:
+            print(f"Could not release stock for unknown product {product_id}")
+            return None
+    return {
+        "event_id": str(uuid4()),
+        "event_type": "StockReleased",
+        "occurred_at": datetime.now(timezone.utc).isoformat(),
+        "order_id": order_id,
+        "payload": {"product_id": product_id, "quantity": quantity},
+    }
 
 
 def main() -> None:
@@ -104,7 +157,12 @@ def main() -> None:
             "auto.offset.reset": args.offset_reset,
         }
     )
-    consumer.subscribe([os.getenv("KAFKA_ORDERS_TOPIC", "orders")])
+    consumer.subscribe(
+        [
+            os.getenv("KAFKA_ORDERS_TOPIC", "orders"),
+            os.getenv("KAFKA_PAYMENT_TOPIC", "payment-events"),
+        ]
+    )
     processed_count = 0
     print("Inventory consumer is listening for OrderCreated events.")
 
@@ -124,7 +182,14 @@ def main() -> None:
                 print(f"Skipping invalid JSON at offset {message.offset()}: {error}")
                 continue
 
-            result_event = reserve_stock(order_event)
+            event_type = order_event.get("event_type")
+            if event_type == "OrderCreated":
+                result_event = reserve_stock(order_event)
+            elif event_type == "PaymentFailed":
+                result_event = release_stock(order_event)
+            else:
+                print(f"Ignoring event type {event_type}")
+                result_event = None
             if result_event is not None:
                 publish_stock_event(result_event)
                 print(

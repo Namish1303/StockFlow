@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.order_service.database import Base, engine, get_db
+from app.order_service.database import get_db, initialize_database
 from app.order_service.models import Order
 from app.order_service.schemas import OrderCreate, OrderRead
 
@@ -34,6 +34,7 @@ def publish_order_created(order: Order) -> None:
         "payload": {
             "product_id": order.product_id,
             "quantity": order.quantity,
+            "payment_should_succeed": order.payment_should_succeed,
         },
     }
 
@@ -59,7 +60,7 @@ def publish_order_created(order: Order) -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Create the initial table when the API starts."""
-    Base.metadata.create_all(bind=engine)
+    initialize_database()
     yield
 
 
@@ -80,6 +81,7 @@ def create_order(order_data: OrderCreate, db: Session = Depends(get_db)) -> Orde
         product_id=order_data.product_id,
         quantity=order_data.quantity,
         status="PENDING",
+        payment_should_succeed=order_data.payment_should_succeed,
     )
     db.add(order)
     db.commit()

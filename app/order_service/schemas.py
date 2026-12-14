@@ -10,6 +10,7 @@ class OrderCreate(BaseModel):
 
     product_id: str = Field(min_length=1, max_length=100)
     quantity: int = Field(gt=0)
+    payment_should_succeed: bool = True
 
 
 class OrderRead(BaseModel):
@@ -21,4 +22,5 @@ class OrderRead(BaseModel):
     product_id: str
     quantity: int
     status: str
+    payment_should_succeed: bool
     created_at: datetime

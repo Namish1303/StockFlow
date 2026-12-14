@@ -2,7 +2,7 @@
 
 from sqlalchemy import select
 
-from app.order_service.database import Base, SessionLocal, engine
+from app.order_service.database import SessionLocal, initialize_database
 from app.order_service.models import InventoryItem
 
 
@@ -15,7 +15,7 @@ SAMPLE_PRODUCTS = [
 
 def seed_inventory() -> None:
     """Create missing sample products without changing existing stock."""
-    Base.metadata.create_all(bind=engine)
+    initialize_database()
     with SessionLocal.begin() as session:
         for product in SAMPLE_PRODUCTS:
             existing = session.scalar(

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy import Boolean, DateTime, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.order_service.database import Base
@@ -17,6 +17,9 @@ class Order(Base):
     product_id: Mapped[str] = mapped_column(String(100), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="PENDING")
+    payment_should_succeed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -36,6 +39,18 @@ class ProcessedInventoryEvent(Base):
     """Event IDs already handled by the inventory consumer."""
 
     __tablename__ = "inventory_processed_events"
+
+    event_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    event_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    processed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class ProcessedPaymentEvent(Base):
+    """StockReserved event IDs already handled by the payment consumer."""
+
+    __tablename__ = "payment_processed_events"
 
     event_id: Mapped[str] = mapped_column(String(80), primary_key=True)
     event_type: Mapped[str] = mapped_column(String(80), nullable=False)

@@ -15,7 +15,7 @@ The project uses free, local tools only. No cloud account, API key, paid service
 
 ## Current status
 
-Phase 4 is complete. See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
+Phase 5 is complete. See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
 
 ## Planned technology
 
@@ -216,6 +216,61 @@ Files added:
 - `ProcessedInventoryEvent` in `app/order_service/models.py` prevents duplicate reservations.
 
 Phase 4 is accepted when available stock is reserved, insufficient stock is rejected, concurrent updates are protected by the conditional SQL update, and replaying an event ID does not reserve stock twice. A later phase will add tests and more failure recovery; publishing the stock result is still a separate operation from the inventory transaction.
+
+## Phase 5 — Payment simulation and order lifecycle
+
+### What was added
+
+- Orders now include `payment_should_succeed` for deterministic local tests.
+- A payment consumer reads `StockReserved` events.
+- Successful payment changes the order to `CONFIRMED`.
+- Failed payment changes the order to `CANCELLED`.
+- Failed payment emits a compensation event, and inventory publishes `StockReleased` after restoring stock.
+- Payment and release processing are idempotent, so duplicate events do not repeat business effects.
+
+### How it works in simple language
+
+There is no real payment gateway. The Boolean `payment_should_succeed` field acts as a pretend payment result. A value of `true` confirms the order. A value of `false` cancels the order and sends a message asking inventory to return the reserved units.
+
+The event flow is:
+
+```text
+OrderCreated
+    ↓
+StockReserved
+    ↓
+PaymentSucceeded → CONFIRMED
+
+or
+
+PaymentFailed → StockReleased → CANCELLED
+```
+
+Run the payment consumer:
+
+```powershell
+& .\.venv\Scripts\python.exe -m app.payment_service.consumer
+```
+
+Create a successful order:
+
+```powershell
+$body = @{ product_id = "BOOK-001"; quantity = 1; payment_should_succeed = $true } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/orders -ContentType "application/json" -Body $body
+```
+
+Create a failed-payment order:
+
+```powershell
+$body = @{ product_id = "SHOE-001"; quantity = 1; payment_should_succeed = $false } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/orders -ContentType "application/json" -Body $body
+```
+
+Retrieve the order with `GET /orders/{order_id}` and check the `status` field. The expected terminal statuses are `CONFIRMED` and `CANCELLED`.
+
+Phase 5 was verified with successful confirmation, failed-payment cancellation, stock restoration, duplicate-event protection, and Python compilation. Database updates and Kafka publishing are still separate operations; retry and outbox reliability work is deferred to Phase 7.
+
+The next approval gate is Phase 6: analytics and a local dashboard.
 
 Kafka concepts introduced in this phase:
 
