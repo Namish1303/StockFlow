@@ -37,3 +37,9 @@ def initialize_database() -> None:
                 "payment_should_succeed BOOLEAN NOT NULL DEFAULT TRUE"
             )
         )
+        connection.execute(
+            text(
+                "ALTER TABLE orders ADD COLUMN IF NOT EXISTS "
+                "unit_price NUMERIC(10, 2) NOT NULL DEFAULT 0"
+            )
+        )

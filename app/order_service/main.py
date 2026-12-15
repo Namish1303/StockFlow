@@ -34,6 +34,7 @@ def publish_order_created(order: Order) -> None:
         "payload": {
             "product_id": order.product_id,
             "quantity": order.quantity,
+            "unit_price": str(order.unit_price),
             "payment_should_succeed": order.payment_should_succeed,
         },
     }
@@ -80,6 +81,7 @@ def create_order(order_data: OrderCreate, db: Session = Depends(get_db)) -> Orde
         order_id=f"ORD-{uuid4().hex[:12].upper()}",
         product_id=order_data.product_id,
         quantity=order_data.quantity,
+        unit_price=order_data.unit_price,
         status="PENDING",
         payment_should_succeed=order_data.payment_should_succeed,
     )

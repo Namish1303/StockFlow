@@ -1,6 +1,7 @@
 """Pydantic request and response models for the Order API."""
 
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -10,6 +11,7 @@ class OrderCreate(BaseModel):
 
     product_id: str = Field(min_length=1, max_length=100)
     quantity: int = Field(gt=0)
+    unit_price: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=10, decimal_places=2)
     payment_should_succeed: bool = True
 
 
@@ -21,6 +23,7 @@ class OrderRead(BaseModel):
     order_id: str
     product_id: str
     quantity: int
+    unit_price: Decimal
     status: str
     payment_should_succeed: bool
     created_at: datetime

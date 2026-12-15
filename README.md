@@ -15,7 +15,8 @@ The project uses free, local tools only. No cloud account, API key, paid service
 
 ## Current status
 
-Phase 5 is complete. See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
+Phase 6 is complete. Analytics backend is implemented; the optional Streamlit/frontend dashboard is intentionally deferred.
+See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
 
 ## Planned technology
 
@@ -271,6 +272,39 @@ Retrieve the order with `GET /orders/{order_id}` and check the `status` field. T
 Phase 5 was verified with successful confirmation, failed-payment cancellation, stock restoration, duplicate-event protection, and Python compilation. Database updates and Kafka publishing are still separate operations; retry and outbox reliability work is deferred to Phase 7.
 
 The next approval gate is Phase 6: analytics and a local dashboard.
+
+## Phase 6 — Analytics backend only
+
+This phase intentionally does **not** add Streamlit or another frontend. The independent analytics consumer and JSON API are enough to learn how multiple Kafka consumers can build a read model from the same events.
+
+Start the analytics consumer:
+
+```powershell
+& .\.venv\Scripts\python.exe -m app.analytics_service.consumer
+```
+
+Start the read-only metrics API in another terminal:
+
+```powershell
+& .\.venv\Scripts\python.exe -m uvicorn app.analytics_service.api:app --port 8001
+Invoke-RestMethod http://localhost:8001/analytics
+```
+
+Example response:
+
+```json
+{
+  "total_orders": 1,
+  "confirmed_orders": 1,
+  "rejected_orders": 0,
+  "cancelled_orders": 0,
+  "sales_total": "25.00"
+}
+```
+
+The analytics consumer listens independently to `orders`, `stock-events`, and `payment-events`. It converts events into aggregate counters stored in PostgreSQL. Its processed-event table makes replaying the same event safe. `sales_total` uses `unit_price * quantity` from successful payment events; older events without a price contribute zero.
+
+Phase 6 was verified with aggregation, sales calculation, duplicate-event protection, and the `/analytics` endpoint. The frontend dashboard is explicitly postponed until a later approval.
 
 Kafka concepts introduced in this phase:
 

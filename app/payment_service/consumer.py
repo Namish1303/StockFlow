@@ -68,6 +68,7 @@ def simulate_payment(event: dict[str, object]) -> dict[str, object] | None:
             "payload": {
                 "product_id": details.get("product_id", order.product_id),
                 "quantity": details.get("quantity", order.quantity),
+                "unit_price": str(order.unit_price),
                 "reason": None if succeeds else "PAYMENT_FAILED_SIMULATION",
             },
         }

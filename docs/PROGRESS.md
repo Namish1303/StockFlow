@@ -355,3 +355,63 @@ Phase 5 is complete. The local workflow can confirm successful orders and compen
 ### Next step
 
 After review and approval, proceed to Phase 6: analytics and the local dashboard.
+
+## Phase 6 — Analytics backend (frontend deferred)
+
+### Scope decision
+
+The user explicitly chose not to build the optional Streamlit/frontend dashboard at this time. This phase implements the independent analytics consumer and a read-only JSON metrics API only.
+
+### What was built
+
+- `AnalyticsMetric` aggregate table in PostgreSQL.
+- `ProcessedAnalyticsEvent` idempotency table.
+- Analytics consumer for `orders`, `stock-events`, and `payment-events`.
+- Read-only `GET /analytics` endpoint on port 8001.
+- `unit_price` on orders so confirmed sales can be calculated.
+
+### Simple explanation
+
+Analytics is a separate reader of the same Kafka events. It does not change orders or inventory. It counts `OrderCreated`, `StockRejected`, `PaymentSucceeded`, and `PaymentFailed` events and saves the totals as a small read model. The API reads that read model quickly for reports. Duplicate event IDs are ignored.
+
+### Files changed
+
+- `app/analytics_service/__init__.py`
+- `app/analytics_service/models.py`
+- `app/analytics_service/consumer.py`
+- `app/analytics_service/api.py`
+- `app/order_service/database.py`
+- `app/order_service/models.py`
+- `app/order_service/schemas.py`
+- `app/order_service/main.py`
+- `app/payment_service/consumer.py`
+- `README.md`
+- `docs/PROGRESS.md`
+
+### Verification results
+
+- Analytics counted one order and one successful payment.
+- Sales calculation produced `25.00` from `12.50 × 2`.
+- Replaying the payment event returned `False` and did not increment metrics.
+- `GET http://localhost:8001/analytics` returned JSON metrics successfully.
+- Python compilation and `git diff --check` passed.
+
+### Acceptance checklist
+
+- [x] New order/payment events update analytics.
+- [x] Metrics include total, confirmed, rejected, cancelled, and sales total.
+- [x] Duplicate analytics events do not double-count.
+- [x] Metrics are exposed through a local API.
+- [x] No frontend was added, per user decision.
+
+### Known limitation
+
+Analytics is a basic near-real-time read model, not enterprise BI. Events without `unit_price` contribute zero to sales total. Reliability/replay improvements remain part of Phase 7.
+
+### Result
+
+Phase 6 is complete within the backend-only scope. The optional frontend dashboard is deferred.
+
+### Next step
+
+After review and approval, proceed to Phase 7: reliability, testing, and Kafka concepts.

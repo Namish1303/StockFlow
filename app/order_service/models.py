@@ -1,8 +1,9 @@
 """SQLAlchemy models for the order service."""
 
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, Integer, String, func
+from sqlalchemy import Boolean, DateTime, Integer, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.order_service.database import Base
@@ -16,6 +17,7 @@ class Order(Base):
     order_id: Mapped[str] = mapped_column(String(40), primary_key=True)
     product_id: Mapped[str] = mapped_column(String(100), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="PENDING")
     payment_should_succeed: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
