@@ -15,7 +15,7 @@ The project uses free, local tools only. No cloud account, API key, paid service
 
 ## Current status
 
-Phase 6 is complete. Analytics backend is implemented; the optional Streamlit/frontend dashboard is intentionally deferred.
+Phase 7A is complete. Automated business-rule tests are added; the optional Streamlit/frontend dashboard remains deferred.
 See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
 
 ## Planned technology
@@ -305,6 +305,31 @@ Example response:
 The analytics consumer listens independently to `orders`, `stock-events`, and `payment-events`. It converts events into aggregate counters stored in PostgreSQL. Its processed-event table makes replaying the same event safe. `sales_total` uses `unit_price * quantity` from successful payment events; older events without a price contribute zero.
 
 Phase 6 was verified with aggregation, sales calculation, duplicate-event protection, and the `/analytics` endpoint. The frontend dashboard is explicitly postponed until a later approval.
+
+## Phase 7A — Automated business-rule tests
+
+Phase 7 is being introduced one reliability concept at a time. This first slice adds tests before adding retries, dead-letter topics, monitoring, or the outbox pattern.
+
+Run the focused test suite:
+
+```powershell
+& .\.venv\Scripts\python.exe -m pytest tests\test_phase7_business_rules.py -q
+```
+
+The four tests verify:
+
+- invalid quantities are rejected;
+- duplicate order events reserve stock only once;
+- two simultaneous reservations cannot oversell one unit;
+- failed payment cancels the order and restores stock.
+
+Expected output:
+
+```text
+4 passed
+```
+
+These tests use unique temporary PostgreSQL records and clean them up afterward. The next Phase 7 slice will be proposed separately after review.
 
 Kafka concepts introduced in this phase:
 

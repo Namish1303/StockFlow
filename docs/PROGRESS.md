@@ -415,3 +415,43 @@ Phase 6 is complete within the backend-only scope. The optional frontend dashboa
 ### Next step
 
 After review and approval, proceed to Phase 7: reliability, testing, and Kafka concepts.
+
+## Phase 7A — Automated business-rule tests
+
+### Scope
+
+Phase 7 is intentionally incremental. This first slice adds automated tests for the core business rules. Retries, dead-letter topics, lag monitoring, outbox consistency, and other reliability concepts are not implemented yet.
+
+### What was built
+
+- Pinned `pytest==9.0.2` dependency.
+- Four focused tests under `tests/test_phase7_business_rules.py`.
+- Unique temporary PostgreSQL records with cleanup after each test.
+
+### Simple explanation
+
+Tests are executable examples of the business rules. They prove that bad quantities are rejected, duplicate messages do not reserve stock twice, two simultaneous buyers cannot claim one final unit, and failed payment returns stock while cancelling the order.
+
+### Verification
+
+```powershell
+& .\.venv\Scripts\python.exe -m pytest tests\test_phase7_business_rules.py -q
+```
+
+Result: `4 passed in 1.10s`.
+
+### Acceptance checklist
+
+- [x] Automated tests cover invalid order input.
+- [x] Automated tests cover duplicate inventory events.
+- [x] Automated tests cover concurrent reservation safety.
+- [x] Automated tests cover failed-payment compensation.
+- [x] No optional frontend was added.
+
+### Result
+
+Phase 7A is complete. The next reliability concept requires a separate review before implementation.
+
+### Next step
+
+Choose and approve the next Phase 7 slice, such as consumer groups and offsets, retry handling, a dead-letter topic, or the transactional outbox pattern.
