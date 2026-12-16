@@ -11,7 +11,6 @@ class OrderCreate(BaseModel):
 
     product_id: str = Field(min_length=1, max_length=100)
     quantity: int = Field(gt=0)
-    unit_price: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=10, decimal_places=2)
     payment_should_succeed: bool = True
 
 
@@ -27,3 +26,14 @@ class OrderRead(BaseModel):
     status: str
     payment_should_succeed: bool
     created_at: datetime
+
+
+class InventoryRead(BaseModel):
+    """The inventory representation returned by the API."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    product_id: str
+    name: str
+    available_quantity: int
+    unit_price: Decimal

@@ -1,12 +1,17 @@
 """Phase 7A tests for the core order and inventory rules."""
 
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import text
 
+from app.analytics_service.metrics import refresh_analytics_metrics
+from app.analytics_service.models import AnalyticsMetric
 from app.inventory_service.consumer import release_stock, reserve_stock
+from app.order_service.main import create_order
 from app.order_service.database import SessionLocal, initialize_database
 from app.order_service.models import InventoryItem, Order
 from app.order_service.schemas import OrderCreate
@@ -73,6 +78,60 @@ def order_event(event_id: str, order_id: str, product_id: str, quantity: int = 1
 def test_invalid_quantity_is_rejected() -> None:
     with pytest.raises(ValueError):
         OrderCreate(product_id="SHOE-001", quantity=0)
+
+
+def test_order_uses_catalog_price(test_records, monkeypatch) -> None:
+    product_id, _, _ = test_records
+    with SessionLocal.begin() as session:
+        session.get(InventoryItem, product_id).unit_price = Decimal("19.99")
+
+    monkeypatch.setattr("app.order_service.main.publish_order_created", lambda _order: None)
+    order_id = None
+    try:
+        with SessionLocal() as session:
+            order = create_order(
+                OrderCreate(product_id=product_id, quantity=2),
+                session,
+            )
+            order_id = order.order_id
+            assert order.unit_price == Decimal("19.99")
+    finally:
+        if order_id is not None:
+            with SessionLocal.begin() as session:
+                session.execute(
+                    text("DELETE FROM orders WHERE order_id = :order_id"),
+                    {"order_id": order_id},
+                )
+
+
+def test_order_rejects_unpriced_catalog_item(test_records) -> None:
+    product_id, _, _ = test_records
+    with SessionLocal() as session:
+        with pytest.raises(HTTPException) as error:
+            create_order(OrderCreate(product_id=product_id, quantity=1), session)
+    assert error.value.status_code == 422
+
+
+def test_analytics_refresh_uses_only_persisted_orders() -> None:
+    initialize_database()
+    with SessionLocal.begin() as session:
+        metrics = session.get(AnalyticsMetric, 1)
+        if metrics is None:
+            metrics = AnalyticsMetric(metric_id=1)
+            session.add(metrics)
+        metrics.sales_total = Decimal("25.00")
+        metrics.total_orders = 1
+
+        refreshed = refresh_analytics_metrics(session)
+        orders = session.query(Order).all()
+        confirmed_orders = [order for order in orders if order.status == "CONFIRMED"]
+        expected_sales = sum(
+            (order.unit_price * order.quantity for order in confirmed_orders),
+            Decimal("0.00"),
+        )
+
+        assert refreshed.total_orders == len(orders)
+        assert refreshed.sales_total == expected_sales
 
 
 def test_duplicate_order_event_reserves_stock_once(test_records) -> None:

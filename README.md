@@ -132,6 +132,8 @@ $response = Invoke-RestMethod -Method Post -Uri http://localhost:8000/orders -Co
 $response
 ```
 
+The API looks up the product's catalog price in inventory; clients do not set order prices. The seeded demo prices are SHOE-001 ₹2,999.00, BOOK-001 ₹356.00, and BAG-001 ₹2,049.00. Running the inventory seed command updates these catalog prices and backfills matching zero-price orders without changing existing stock.
+
 Retrieve it using the returned `order_id`:
 
 ```powershell
@@ -290,7 +292,7 @@ Start the read-only metrics API in another terminal:
 Invoke-RestMethod http://localhost:8001/analytics
 ```
 
-Example response:
+For example, one confirmed SHOE-001 order for one unit contributes:
 
 ```json
 {
@@ -298,11 +300,11 @@ Example response:
   "confirmed_orders": 1,
   "rejected_orders": 0,
   "cancelled_orders": 0,
-  "sales_total": "25.00"
+  "sales_total": "2999.00"
 }
 ```
 
-The analytics consumer listens independently to `orders`, `stock-events`, and `payment-events`. It converts events into aggregate counters stored in PostgreSQL. Its processed-event table makes replaying the same event safe. `sales_total` uses `unit_price * quantity` from successful payment events; older events without a price contribute zero.
+The analytics consumer listens independently to `orders`, `stock-events`, and `payment-events`. Its metrics are rebuilt from persisted orders, so sales include only confirmed orders and cannot include an event without a matching order. Processed event IDs still prevent duplicate refreshes.
 
 Phase 6 was verified with aggregation, sales calculation, duplicate-event protection, and the `/analytics` endpoint. The frontend dashboard is explicitly postponed until a later approval.
 
@@ -316,9 +318,12 @@ Run the focused test suite:
 & .\.venv\Scripts\python.exe -m pytest tests\test_phase7_business_rules.py -q
 ```
 
-The four tests verify:
+The seven tests verify:
 
 - invalid quantities are rejected;
+- order prices come from the inventory catalog;
+- unpriced products cannot create zero-value orders;
+- analytics rebuilds totals from actual order records;
 - duplicate order events reserve stock only once;
 - two simultaneous reservations cannot oversell one unit;
 - failed payment cancels the order and restores stock.
@@ -326,7 +331,7 @@ The four tests verify:
 Expected output:
 
 ```text
-4 passed
+7 passed
 ```
 
 These tests use unique temporary PostgreSQL records and clean them up afterward. The next Phase 7 slice will be proposed separately after review.
@@ -339,6 +344,31 @@ Kafka concepts introduced in this phase:
 - **Producer:** a program that writes messages to a topic.
 - **Consumer:** a program that reads messages from a topic.
 - **Offset:** a consumer's position in a partition, similar to a bookmark.
+
+## Frontend
+
+The Vite/React frontend is in `frontend/`.
+
+Start both backend APIs from the repository root, each in its own PowerShell terminal:
+
+```powershell
+& .\.venv\Scripts\python.exe -m uvicorn app.order_service.main:app --reload --port 8000
+```
+
+```powershell
+& .\.venv\Scripts\python.exe -m uvicorn app.analytics_service.api:app --reload --port 8001
+```
+
+In another terminal, from the repository root:
+
+```powershell
+Copy-Item frontend\.env.example frontend\.env
+Set-Location frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`.
 
 ## Local setup
 

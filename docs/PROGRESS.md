@@ -372,7 +372,7 @@ The user explicitly chose not to build the optional Streamlit/frontend dashboard
 
 ### Simple explanation
 
-Analytics is a separate reader of the same Kafka events. It does not change orders or inventory. It counts `OrderCreated`, `StockRejected`, `PaymentSucceeded`, and `PaymentFailed` events and saves the totals as a small read model. The API reads that read model quickly for reports. Duplicate event IDs are ignored.
+Analytics is a separate reader of the same Kafka events. It does not change orders or inventory. Its metrics are rebuilt from persisted orders, so sales only include confirmed orders and cannot include an event without a matching order. Processed event IDs still prevent duplicate refreshes.
 
 ### Files changed
 
@@ -406,11 +406,22 @@ Analytics is a separate reader of the same Kafka events. It does not change orde
 
 ### Known limitation
 
-Analytics is a basic near-real-time read model, not enterprise BI. Events without `unit_price` contribute zero to sales total. Reliability/replay improvements remain part of Phase 7.
+Analytics is a basic near-real-time read model, not enterprise BI. Metrics are reconciled from order records when the API starts and when a supported event arrives.
 
 ### Result
 
 Phase 6 is complete within the backend-only scope. The optional frontend dashboard is deferred.
+
+## Catalog pricing and order-linked analytics
+
+- Added the requested INR demo prices to the seeded catalog.
+- Existing zero-price orders are backfilled where their product ID matches a priced catalog item; unknown product IDs remain unchanged.
+- New orders take their unit price from the backend catalog, not client input.
+- Payment amounts and confirmed sales derive from the persisted order price and quantity.
+- Analytics are reconciled from persisted orders, removing stale aggregate amounts that are not tied to an order.
+- Verification: 7 backend tests passed; the Vite production build passed; live endpoints returned the catalog prices, backfilled order/payment amounts, and reconciled analytics (`2` confirmed orders, `₹712.00` sales). The API rejected a new order for an unpriced product.
+- The old `₹25.00` aggregate is no longer counted. The legacy `SHOE-API-001` order remains at `₹0.00` because it does not match a catalog product; it was left unchanged as requested.
+- Removed the unlinked `CONCURRENT-001` concurrency-test inventory row after verifying no order referenced it.
 
 ### Next step
 
@@ -455,3 +466,25 @@ Phase 7A is complete. The next reliability concept requires a separate review be
 ### Next step
 
 Choose and approve the next Phase 7 slice, such as consumer groups and offsets, retry handling, a dead-letter topic, or the transactional outbox pattern.
+
+## Frontend implementation
+
+### What was built
+
+- Vite + React application under `frontend/`.
+- Responsive enterprise layout with sidebar, header, overview carousel, and five routes.
+- Live order, inventory, payment, and analytics views backed by FastAPI.
+- Order creation, search, status filtering, inventory sorting/filtering, and payment outcome filtering.
+- Loading, error, empty, manual refresh, and periodic refresh states.
+- Minimal CORS support and read-only order, inventory, and payment endpoints.
+
+### Verification
+
+- Python compilation passed.
+- `npm run build` passed.
+- Vite returned HTTP 200 for `/overview`.
+- Docker Desktop was unavailable during verification, so backend connectivity and database-backed responses could not be exercised locally.
+
+### Known limitation
+
+Payment records are derived from order states because the backend has no separate payment database table. This is explicitly identified in the UI as simulated payment monitoring.

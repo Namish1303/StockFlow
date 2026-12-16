@@ -1,18 +1,31 @@
 """Read-only JSON metrics endpoint."""
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.analytics_service.models import AnalyticsMetric
+from app.analytics_service.metrics import refresh_analytics_metrics
 from app.order_service.database import SessionLocal, initialize_database
 
 
 app = FastAPI(title="StockFlow Analytics API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.on_event("startup")
 def startup() -> None:
     initialize_database()
+    with SessionLocal.begin() as session:
+        refresh_analytics_metrics(session)
 
 
 @app.get("/analytics")

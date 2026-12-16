@@ -28,7 +28,7 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def initialize_database() -> None:
-    """Create tables and add the Phase 5 order column for existing databases."""
+    """Create tables and migrate existing order and inventory columns."""
     Base.metadata.create_all(bind=engine)
     with engine.begin() as connection:
         connection.execute(
@@ -43,3 +43,20 @@ def initialize_database() -> None:
                 "unit_price NUMERIC(10, 2) NOT NULL DEFAULT 0"
             )
         )
+        has_inventory_price = connection.execute(
+            text(
+                "SELECT EXISTS ("
+                "SELECT 1 FROM information_schema.columns "
+                "WHERE table_schema = current_schema() "
+                "AND table_name = 'inventory' "
+                "AND column_name = 'unit_price'"
+                ")"
+            )
+        ).scalar_one()
+        if not has_inventory_price:
+            connection.execute(
+                text(
+                    "ALTER TABLE inventory ADD COLUMN unit_price "
+                    "NUMERIC(10, 2) NOT NULL DEFAULT 0"
+                )
+            )

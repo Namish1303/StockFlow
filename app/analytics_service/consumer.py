@@ -3,14 +3,14 @@
 import argparse
 import json
 import os
-from decimal import Decimal
 
 from confluent_kafka import Consumer, KafkaError
-from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 
-from app.analytics_service.models import AnalyticsMetric, ProcessedAnalyticsEvent
+from app.analytics_service.metrics import refresh_analytics_metrics
+from app.analytics_service.models import ProcessedAnalyticsEvent
 from app.order_service.database import SessionLocal, initialize_database
+from app.order_service.models import Order
 
 
 SUPPORTED_EVENTS = {"OrderCreated", "StockRejected", "PaymentSucceeded", "PaymentFailed"}
@@ -20,11 +20,18 @@ def apply_analytics_event(event: dict[str, object]) -> bool:
     """Apply one event once and return whether it changed the metrics."""
     event_id = event.get("event_id")
     event_type = event.get("event_type")
-    if not isinstance(event_id, str) or event_type not in SUPPORTED_EVENTS:
+    order_id = event.get("order_id")
+    if (
+        not isinstance(event_id, str)
+        or event_type not in SUPPORTED_EVENTS
+        or not isinstance(order_id, str)
+    ):
         return False
 
     initialize_database()
     with SessionLocal.begin() as session:
+        if session.get(Order, order_id) is None:
+            return False
         claim = session.execute(
             postgres_insert(ProcessedAnalyticsEvent)
             .values(event_id=event_id, event_type=event_type)
@@ -34,25 +41,7 @@ def apply_analytics_event(event: dict[str, object]) -> bool:
         if claim.scalar_one_or_none() is None:
             return False
 
-        metrics = session.get(AnalyticsMetric, 1)
-        if metrics is None:
-            metrics = AnalyticsMetric(metric_id=1)
-            session.add(metrics)
-            session.flush()
-
-        payload = event.get("payload")
-        details = payload if isinstance(payload, dict) else event
-        if event_type == "OrderCreated":
-            metrics.total_orders += 1
-        elif event_type == "StockRejected":
-            metrics.rejected_orders += 1
-        elif event_type == "PaymentSucceeded":
-            metrics.confirmed_orders += 1
-            metrics.sales_total += Decimal(str(details.get("unit_price", "0"))) * Decimal(
-                str(details.get("quantity", 0))
-            )
-        elif event_type == "PaymentFailed":
-            metrics.cancelled_orders += 1
+        refresh_analytics_metrics(session)
     return True
 
 
