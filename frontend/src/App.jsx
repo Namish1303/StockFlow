@@ -10,7 +10,12 @@ import {
 } from 'recharts'
 import { api } from './services/api'
 
-const COLORS = ['#263B36', '#789589', '#D49A45']
+const COLORS = ['#582221', '#279769', '#D49A45']
+const animatedCharts = new Set()
+const chartAnimationProps = (id) => ({
+  isAnimationActive: !animatedCharts.has(id),
+  onAnimationEnd: () => animatedCharts.add(id),
+})
 const formatRupees = (value) => `₹${Number(value || 0).toLocaleString('en-IN', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -31,7 +36,7 @@ function useLoad(loader, deps = []) {
 
   useEffect(() => {
     let alive = true
-    setLoading(true)
+    if (data === null) setLoading(true)
     setError('')
     loader().then((result) => {
       if (alive) setData(result)
@@ -264,7 +269,7 @@ function Overview() {
             </section>
             <section className="panel chart-panel">
               <div className="panel-heading"><h3>Order status</h3></div>
-              {statusData.length ? <ChartPie data={statusData} /> : <div className="mini-empty">No status data</div>}
+              {statusData.length ? <ChartPie data={statusData} animationId="overview-order-status" /> : <div className="mini-empty">No status data</div>}
             </section>
           </div>
         </div>
@@ -286,7 +291,7 @@ function Overview() {
                   <XAxis dataKey="name" tick={{ fill: '#263B36', fontSize: 12 }} />
                   <YAxis allowDecimals={false} tick={{ fill: '#263B36', fontSize: 12 }} />
                   <Tooltip />
-                  <Bar dataKey="stock" fill="#789589" radius={[3, 3, 0, 0]} name="Available units" />
+                  <Bar dataKey="stock" fill="#789589" radius={[3, 3, 0, 0]} name="Available units" {...chartAnimationProps('overview-stock')} />
                 </BarChart>
               </ResponsiveContainer>
             ) : <div className="mini-empty">Inventory has not been seeded</div>}
@@ -303,7 +308,7 @@ function Overview() {
           </div>
           <section className="panel chart-panel wide">
             <div className="panel-heading"><h3>Simulated payment outcomes</h3><span>Derived from order states</span></div>
-            {payments.data?.length ? <ChartPie data={paymentData} /> : <div className="mini-empty">No payment records</div>}
+            {payments.data?.length ? <ChartPie data={paymentData} animationId="overview-payment-outcomes" /> : <div className="mini-empty">No payment records</div>}
           </section>
         </div>
       )}
@@ -314,11 +319,11 @@ function Overview() {
   )
 }
 
-function ChartPie({ data }) {
+function ChartPie({ data, animationId }) {
   return (
     <ResponsiveContainer width="100%" height={260}>
       <PieChart>
-        <Pie data={data} dataKey="value" nameKey="name" innerRadius={55} outerRadius={88} paddingAngle={2}>
+        <Pie data={data} dataKey="value" nameKey="name" innerRadius={55} outerRadius={88} paddingAngle={2} {...chartAnimationProps(animationId)}>
           {data.map((_, index) => <Cell key={index} fill={COLORS[index % COLORS.length]} />)}
         </Pie>
         <Tooltip />
@@ -492,9 +497,9 @@ function Analytics() {
       <Metric label="Cancelled orders" value={analytics.data?.cancelled_orders ?? 0} />
     </div>
     <div className="dashboard-grid">
-      <section className="panel chart-panel"><div className="panel-heading"><h3>Order status distribution</h3></div>{statusData.length ? <ChartPie data={statusData} /> : <div className="mini-empty">No order data</div>}</section>
-      <section className="panel chart-panel"><div className="panel-heading"><h3>Payment success rate</h3></div>{paymentData.some((item) => item.value) ? <ChartPie data={paymentData} /> : <div className="mini-empty">No payment data</div>}</section>
-      <section className="panel chart-panel wide"><div className="panel-heading"><h3>Inventory movement</h3><span>Current availability</span></div>{stockData.length ? <ResponsiveContainer width="100%" height={280}><BarChart data={stockData}><CartesianGrid stroke="#263B36" strokeOpacity={0.08} vertical={false} /><XAxis dataKey="name" tick={{ fill: '#263B36', fontSize: 12 }} /><YAxis allowDecimals={false} tick={{ fill: '#263B36', fontSize: 12 }} /><Tooltip /><Bar dataKey="stock" fill="#789589" radius={[3,3,0,0]} name="Available units" /></BarChart></ResponsiveContainer> : <div className="mini-empty">No inventory data</div>}</section>
+      <section className="panel chart-panel"><div className="panel-heading"><h3>Order status distribution</h3></div>{statusData.length ? <ChartPie data={statusData} animationId="analytics-order-status" /> : <div className="mini-empty">No order data</div>}</section>
+      <section className="panel chart-panel"><div className="panel-heading"><h3>Payment success rate</h3></div>{paymentData.some((item) => item.value) ? <ChartPie data={paymentData} animationId="analytics-payment-rate" /> : <div className="mini-empty">No payment data</div>}</section>
+      <section className="panel chart-panel wide"><div className="panel-heading"><h3>Inventory movement</h3><span>Current availability</span></div>{stockData.length ? <ResponsiveContainer width="100%" height={280}><BarChart data={stockData}><CartesianGrid stroke="#263B36" strokeOpacity={0.08} vertical={false} /><XAxis dataKey="name" tick={{ fill: '#263B36', fontSize: 12 }} /><YAxis allowDecimals={false} tick={{ fill: '#263B36', fontSize: 12 }} /><Tooltip /><Bar dataKey="stock" fill="#789589" radius={[3,3,0,0]} name="Available units" {...chartAnimationProps('analytics-stock')} /></BarChart></ResponsiveContainer> : <div className="mini-empty">No inventory data</div>}</section>
     </div>
   </State>
 }
