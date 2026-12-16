@@ -159,7 +159,13 @@ function App() {
     <>
       <div className={`app-shell ${introActive ? 'intro-underlay' : ''}`}>
         <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
-        <div className="brand"><span className="brand-mark">S</span><span>StockFlow</span></div>
+        <div className="brand">
+          <span className="brand-mark"><img src="/logo.svg" alt="" /></span>
+          <span className="brand-copy">
+            <span className="brand-name">Stock<span>Flow</span></span>
+            <span className="brand-caption">RETAIL OPERATIONS</span>
+          </span>
+        </div>
         <nav>
           {nav.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} onClick={() => setMenuOpen(false)}>
