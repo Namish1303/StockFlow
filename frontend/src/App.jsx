@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import {
   Boxes, ChevronLeft, ChevronRight, CircleDollarSign, LayoutDashboard,
-  Menu, PackageSearch, RefreshCw, ReceiptText, Search, Warehouse, X,
+  Menu, RefreshCw, ReceiptText, Search, Warehouse, X,
 } from 'lucide-react'
 import {
   Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart,
@@ -76,8 +76,51 @@ function State({ loading, error, empty, children }) {
   return children
 }
 
+function IntroOverlay() {
+  const stages = ['ORDER', 'STOCK', 'PAYMENT', 'CONFIRMED']
+
+  return (
+    <div className="intro-overlay" aria-hidden="true">
+      <div className="intro-content">
+        <span className="intro-kicker">STOCKFLOW · ORDER FLOW</span>
+        <svg className="intro-logo" viewBox="0 0 512 512" role="presentation">
+          <defs>
+            <linearGradient id="intro-flow-gradient" gradientUnits="userSpaceOnUse" x1="256" y1="330" x2="330" y2="240">
+              <stop offset="0" stopColor="#1F3D2F" />
+              <stop offset="1" stopColor="#E0A458" />
+            </linearGradient>
+          </defs>
+          <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="34">
+            <path className="intro-draw intro-top-face" pathLength="1" d="M352 146 L256 98 L108 172 L226 231" stroke="#1F3D2F" />
+            <path className="intro-draw intro-main-flow" pathLength="1" d="M108 222 L108 328 L256 402 L256 306 Q256 282 278 271 L426 197" stroke="url(#intro-flow-gradient)" />
+            <path className="intro-draw intro-arrow-tip" pathLength="1" d="M368 190 L426 197 L400 252" stroke="#E0A458" />
+            <path className="intro-draw intro-box-edge" pathLength="1" d="M300 380 L404 328 L404 304" stroke="#1F3D2F" />
+          </g>
+        </svg>
+        <div className="intro-flow">
+          <span className="intro-flow-rail" />
+          {stages.map((stage, index) => (
+            <div
+              className="intro-flow-stage"
+              key={stage}
+              style={{ '--stage-delay': `${0.45 + index * 0.62}s` }}
+            >
+              <span className="intro-flow-node" />
+              <span>{stage}</span>
+            </div>
+          ))}
+        </div>
+        <p className="intro-tagline">From order to confirmation, in one flow.</p>
+      </div>
+    </div>
+  )
+}
+
 function App() {
   const location = useLocation()
+  const [introActive, setIntroActive] = useState(
+    () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
   const [menuOpen, setMenuOpen] = useState(false)
   const [connected, setConnected] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -101,9 +144,16 @@ function App() {
     return () => window.clearInterval(timer)
   }, [])
 
+  useEffect(() => {
+    if (!introActive) return undefined
+    const timer = window.setTimeout(() => setIntroActive(false), 4000)
+    return () => window.clearTimeout(timer)
+  }, [introActive])
+
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
+    <>
+      <div className={`app-shell ${introActive ? 'intro-underlay' : ''}`}>
+        <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
         <div className="brand"><span className="brand-mark">S</span><span>StockFlow</span></div>
         <nav>
           {nav.map(({ to, label, icon: Icon }) => (
@@ -113,34 +163,36 @@ function App() {
           ))}
         </nav>
         <div className="sidebar-foot">Local operations <span>v1.0</span></div>
-      </aside>
-      {menuOpen && <button className="overlay" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
-      <main>
-        <header className="topbar">
-          <button className="menu-button" type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)}><Menu size={20} /></button>
-          <div>
-            <h1>{active.label}</h1>
-            <p>{active.label === 'Overview' ? 'Live retail operations summary' : `Manage ${active.label.toLowerCase()} records`}</p>
-          </div>
-          <div className="header-actions">
-            <span className={`connection ${connected ? 'online' : connected === false ? 'offline' : ''}`}>
-              <i /> {connected ? 'API connected' : connected === false ? 'API offline' : 'Checking'}
-            </span>
-            <button className="icon-button" type="button" onClick={refreshConnection} aria-label="Refresh"><RefreshCw size={17} className={refreshing ? 'spinning' : ''} /></button>
-          </div>
-        </header>
-        <section className="content">
-          <Routes>
-            <Route path="/" element={<Navigate to="/overview" replace />} />
-            <Route path="/overview" element={<Overview />} />
-            <Route path="/orders" element={<Orders />} />
-            <Route path="/inventory" element={<Inventory />} />
-            <Route path="/payments" element={<Payments />} />
-            <Route path="/analytics" element={<Analytics />} />
-          </Routes>
-        </section>
-      </main>
-    </div>
+        </aside>
+        {menuOpen && <button className="overlay" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
+        <main>
+          <header className="topbar">
+            <button className="menu-button" type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)}><Menu size={20} /></button>
+            <div>
+              <h1>{active.label}</h1>
+              <p>{active.label === 'Overview' ? 'Live retail operations summary' : `Manage ${active.label.toLowerCase()} records`}</p>
+            </div>
+            <div className="header-actions">
+              <span className={`connection ${connected ? 'online' : connected === false ? 'offline' : ''}`}>
+                <i /> {connected ? 'API connected' : connected === false ? 'API offline' : 'Checking'}
+              </span>
+              <button className="icon-button" type="button" onClick={refreshConnection} aria-label="Refresh"><RefreshCw size={17} className={refreshing ? 'spinning' : ''} /></button>
+            </div>
+          </header>
+          <section className="content">
+            <Routes>
+              <Route path="/" element={<Navigate to="/overview" replace />} />
+              <Route path="/overview" element={<Overview />} />
+              <Route path="/orders" element={<Orders />} />
+              <Route path="/inventory" element={<Inventory />} />
+              <Route path="/payments" element={<Payments />} />
+              <Route path="/analytics" element={<Analytics />} />
+            </Routes>
+          </section>
+        </main>
+      </div>
+      {introActive && <IntroOverlay />}
+    </>
   )
 }
 

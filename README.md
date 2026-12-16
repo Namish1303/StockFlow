@@ -348,6 +348,7 @@ Kafka concepts introduced in this phase:
 ## Frontend
 
 The Vite/React frontend is in `frontend/`.
+Its first-load intro draws the logo’s cube-to-arrow stroke, then flows through Order, Stock, Payment, and Confirmed over the blurred page; it skips the animation when reduced motion is enabled.
 
 Start both backend APIs from the repository root, each in its own PowerShell terminal:
 
