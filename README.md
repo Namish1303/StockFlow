@@ -2,6 +2,8 @@
 
 This is a local-first learning project that demonstrates how Apache Kafka can coordinate a small retail order workflow.
 
+For a complete explanation of Kafka's role in this application, see the [Apache Kafka in StockFlow guide](docs/KAFKA_GUIDE.md).
+
 The planned workflow is:
 
 1. A REST API accepts an order.
