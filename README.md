@@ -15,7 +15,7 @@ The project uses free, local tools only. No cloud account, API key, paid service
 
 ## Current status
 
-Phase 6 is complete. Analytics backend is implemented; the optional Streamlit/frontend dashboard is intentionally deferred.
+Phase 6.5 is implemented (hybrid LLM stockout prediction via free-tier Groq/OpenRouter APIs). The optional Streamlit/frontend dashboard remains deferred.
 See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified environment and phase history.
 
 ## Planned technology
@@ -305,6 +305,43 @@ Example response:
 The analytics consumer listens independently to `orders`, `stock-events`, and `payment-events`. It converts events into aggregate counters stored in PostgreSQL. Its processed-event table makes replaying the same event safe. `sales_total` uses `unit_price * quantity` from successful payment events; older events without a price contribute zero.
 
 Phase 6 was verified with aggregation, sales calculation, duplicate-event protection, and the `/analytics` endpoint. The frontend dashboard is explicitly postponed until a later approval.
+
+## Phase 6.5 — Hybrid LLM stockout prediction
+
+This phase adds an LLM-powered stockout predictor that combines deterministic inventory and demand velocity metrics from PostgreSQL with an OpenAI-compatible free-tier LLM API (**Groq** or **OpenRouter**) to identify which item is likely to go out of stock next.
+
+### Configuration
+
+Copy `.env.example` to `.env` and add your free Groq or OpenRouter API key locally (never commit `.env`):
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Key settings in `.env`:
+
+- `LLM_BASE_URL` (`https://api.groq.com/openai/v1` for Groq, or `https://openrouter.ai/api/v1` for OpenRouter)
+- `LLM_API_KEY` (your free-tier API key)
+- `LLM_MODEL` (e.g., `llama-3.1-8b-instant` on Groq, or a `:free` model on OpenRouter)
+- `STOCKOUT_ALERT_THRESHOLD` (default `3` units)
+- `LLM_ALERT_COOLDOWN_SECONDS` (default `60` seconds between event-driven alerts)
+
+### How it works
+
+1. **Event-driven tracking & alerts:** `app/analytics_service/consumer.py` tracks per-product order and reservation counters in `product_stock_stats`. When a `StockReserved` event leaves a product at or below `STOCKOUT_ALERT_THRESHOLD` (or when `StockRejected` occurs), it generates a prediction (respecting `LLM_ALERT_COOLDOWN_SECONDS`), saves it to `stockout_predictions`, prints `[STOCKOUT ALERT] ...`, and publishes a `StockoutPredicted` event to `stockout-alerts`.
+2. **On-demand API:** `app/analytics_service/api.py` exposes:
+   - `GET /analytics/stockout-prediction` (supports `?refresh=false` to reuse a recent prediction)
+   - `GET /analytics/stockout-alerts?limit=10`
+3. **Graceful fallback:** If `LLM_API_KEY` is missing or the external API is rate-limited/unreachable, the predictor returns a deterministic ranking labeled `"source": "deterministic_fallback"` so the pipeline stays operational.
+
+### Commands
+
+```powershell
+& .\.venv\Scripts\python.exe -m pytest
+& .\.venv\Scripts\python.exe -m uvicorn app.analytics_service.api:app --port 8001
+Invoke-RestMethod http://localhost:8001/analytics/stockout-prediction
+Invoke-RestMethod http://localhost:8001/analytics/stockout-alerts
+```
 
 Kafka concepts introduced in this phase:
 

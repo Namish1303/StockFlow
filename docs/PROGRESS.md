@@ -414,4 +414,44 @@ Phase 6 is complete within the backend-only scope. The optional frontend dashboa
 
 ### Next step
 
-After review and approval, proceed to Phase 7: reliability, testing, and Kafka concepts.
+After review and approval, proceed to Phase 6.5: hybrid LLM stockout prediction.
+
+## Phase 6.5 — Hybrid LLM stockout prediction
+
+### Goal
+
+Predict which inventory item is most likely to go out of stock next using exact PostgreSQL/Python demand metrics combined with a free-tier OpenAI-compatible LLM (Groq or OpenRouter), exposed both via event-driven Kafka alerts and the Analytics API.
+
+### What was built
+
+- `httpx`, `python-dotenv`, and `pytest` added to `requirements.txt`, with `.env` auto-loading in `app/order_service/database.py`.
+- `ProductStockStats` and `StockoutPrediction` tables in `app/analytics_service/models.py`.
+- `app/analytics_service/llm_client.py` for calling Groq / OpenRouter `/chat/completions` and validating structured JSON output with Pydantic.
+- `app/analytics_service/predictor.py` to compute per-product burn rates, estimated hours remaining, LLM ranking/explanations, anti-hallucination `product_id` guard, and deterministic fallback.
+- Event-driven per-product tracking and `StockoutPredicted` alert publishing (`stockout-alerts` topic) in `app/analytics_service/consumer.py`.
+- `GET /analytics/stockout-prediction` and `GET /analytics/stockout-alerts` endpoints in `app/analytics_service/api.py`.
+- Offline unit tests in `tests/test_stockout_prediction.py`.
+
+### Files changed
+
+- `.env.example`
+- `requirements.txt`
+- `app/order_service/database.py`
+- `app/analytics_service/models.py`
+- `app/analytics_service/llm_client.py`
+- `app/analytics_service/predictor.py`
+- `app/analytics_service/consumer.py`
+- `app/analytics_service/api.py`
+- `tests/test_stockout_prediction.py`
+- `README.md`
+- `docs/PROGRESS.md`
+
+### Verification results (offline)
+
+- `compileall` passed for `app` and `tests`.
+- `pytest -v` passed all 9 unit tests in `tests/test_stockout_prediction.py` (using an in-memory SQLite database and mocked LLM/Kafka calls).
+- `git diff --check` passed.
+
+### Next step
+
+Copy `.env.example` to `.env`, add a free Groq or OpenRouter API key, start Docker Compose (`docker compose up -d`), and verify the live end-to-end flow before moving to Phase 7.
