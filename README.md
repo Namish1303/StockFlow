@@ -322,7 +322,7 @@ Key settings in `.env`:
 
 - `LLM_BASE_URL` (`https://api.groq.com/openai/v1` for Groq, or `https://openrouter.ai/api/v1` for OpenRouter)
 - `LLM_API_KEY` (your free-tier API key)
-- `LLM_MODEL` (e.g., `llama-3.1-8b-instant` on Groq, or a `:free` model on OpenRouter)
+- `LLM_MODEL` (e.g., `openai/gpt-oss-120b` on Groq, or a `:free` model on OpenRouter)
 - `STOCKOUT_ALERT_THRESHOLD` (default `3` units)
 - `LLM_ALERT_COOLDOWN_SECONDS` (default `60` seconds between event-driven alerts)
 
